@@ -11,9 +11,9 @@ const normalizeMemory = (m: TasteMemory): TasteMemory => ({ ...m, imageUrl: m.im
 
 export const storageService = {
   loadAll(): StoreData {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return fallback;
     try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return fallback;
       const parsed = JSON.parse(raw);
       return { ...fallback, ...parsed, recipes: parsed.recipes ?? [], memories: (parsed.memories ?? fallback.memories).map(normalizeMemory) };
     } catch { return fallback; }

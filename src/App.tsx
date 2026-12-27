@@ -1,3 +1,4 @@
+import { localDate } from './localDate';
 import { FormEvent, InputHTMLAttributes, ReactNode, useMemo, useState } from 'react';
 import { BadgeCheck, BookOpen, CalendarDays, Clock3, House, MapPinned, Plus, Search, SoupIcon, UtensilsCrossed } from 'lucide-react';
 import { APP_NAME } from './data/mockData';
@@ -19,20 +20,30 @@ const fallbackImage = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/200
 
 export default function App() {
   const [tab, setTab] = useState<AppTab>('home');
-  const [store, setStore] = useState(storageService.loadAll());
+  const [store, setStore] = useState(storageService.loadAll);
   const [identity, setIdentity] = useState<UserName>('小白');
   const [search, setSearch] = useState('');
   const [cuisine, setCuisine] = useState<'全部' | CuisineType>('全部');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localDate());
   const [overlay, setOverlay] = useState<'' | 'order' | 'dish' | 'memory'>('');
 
-  const persist = (next: typeof store) => { setStore(next); storageService.saveAll(next); };
+  const [saveFailed, setSaveFailed] = useState(false);
+  const persist = (next: typeof store) => {
+    setStore(next);
+    try {
+      storageService.saveAll(next);
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
+    }
+  };
   const dishes = useMemo(() => store.dishes.filter((d) => d.name.includes(search) && (cuisine === '全部' || d.cuisine === cuisine)), [store.dishes, search, cuisine]);
   const memories = useMemo(() => [...store.memories].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [store.memories]);
   const todayOrders = useMemo(() => store.orders.filter((order) => order.date === date), [store.orders, date]);
   const inspirationDishes = useMemo(() => store.dishes.slice(0, 8), [store.dishes]);
 
   return <div className='shell app-shell'><div className='app'><main className='main page-content'>
+    {saveFailed && <p role="alert">浏览器未能保存，当前更改仅在本页有效。请检查存储空间。</p>}
     {tab === 'home' && <section className='stack page'>
       <div className='brandPanel'>
         <div className='brandMark'><div className='brandDot'><SoupIcon size={16} /></div><div><h1>{APP_NAME}</h1><p className='sub'>把每一次下厨的味道都认真留下来。</p></div></div>
@@ -77,7 +88,7 @@ export default function App() {
       <section className='memoryGrid'>{memories.map((m) => <div key={m.id}><MemoryCard memory={m} /></div>)}</section>}
     </section>}
 
-    {tab === 'meal' && <section className='stack page'><div className='titleCard'><h2>安排下一餐</h2></div><input type='date' value={date} onChange={(e) => setDate(e.target.value)} className='niceInput form-control'/>{periods.map((p) => <div key={p} className='card mealLine'><div className='lineHd'><b>{p}</b><button className='pillBtn small' onClick={() => setOverlay('order')}>预约这餐</button></div>{store.orders.filter((o) => o.date === date && o.period === p).map((o) => <p key={o.id}>{o.dishIds.map((id) => store.dishes.find((d) => d.id === id)?.name).filter(Boolean).join('、')} · {o.orderedBy} · <select value={o.status} onChange={(e) => persist(storageService.updateOrder(store, o.id, { status: e.target.value as OrderStatus }))}><option>待确认</option><option>已确认</option><option>已完成</option><option>已取消</option></select></p>)}</div>)}</section>}
+    {tab === 'meal' && <section className='stack page'><div className='titleCard'><h2>安排下一餐</h2></div><input type='date' value={date} onChange={(e) => setDate(e.target.value)} className='niceInput form-control'/>{periods.map((p) => <div key={p} className='card mealLine'><div className='lineHd'><b>{p}</b><button className='pillBtn small' onClick={() => setOverlay('order')}>预约这餐</button></div>{todayOrders.filter((o) => o.period === p).map((o) => <p key={o.id}>{o.dishIds.map((id) => store.dishes.find((d) => d.id === id)?.name).filter(Boolean).join('、')} · {o.orderedBy} · <select value={o.status} onChange={(e) => persist(storageService.updateOrder(store, o.id, { status: e.target.value as OrderStatus }))}><option>待确认</option><option>已确认</option><option>已完成</option><option>已取消</option></select></p>)}</div>)}</section>}
     {tab === 'menu' && <section className='stack page'><div className='titleCard'><h2>私房菜单</h2></div><div className='searchBox'><Search size={16}/><input placeholder='搜索今天想吃的菜' value={search} onChange={(e) => setSearch(e.target.value)} /></div><div className='chips'>{cuisines.map((c) => <button key={c} className={cuisine === c ? 'activeChip' : ''} onClick={() => setCuisine(c)}>{c}</button>)}</div><button className='pillBtn' onClick={() => setOverlay('dish')}><Plus size={16}/> 新增菜品</button><div className='grid2'>{dishes.map((d) => <article key={d.id} className='recipeCard'><img src={d.imageUrl || fallbackImage} alt={d.name} /><div><p>{d.name}</p><small>{d.cuisine} · {d.cookTime}分钟 · {d.difficulty}</small><div className='tags'>{d.recommended && <span><BadgeCheck size={12}/>推荐</span>}</div></div></article>)}</div></section>}
     {tab === 'recipes' && <section className='stack page'><div className='titleCard'><h2>私房菜谱</h2></div></section>}
     {tab === 'footprint' && <section className='stack page'><div className='titleCard'><h2>美味足迹</h2></div></section>}
